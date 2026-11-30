@@ -22,6 +22,10 @@ public:
         const auto cells = board.get_raw_board();
         const auto turn = static_cast<int>(board.get_turn());
 
+        return evaluate(cells, turn);
+    }
+
+    float evaluate(const std::array<uint8_t, BOARD_SIZE * BOARD_SIZE> &cells, const int turn) const {
         std::array<int16_t, HIDDEN_SIZE> acc;
 
         for (int i = 0; i < HIDDEN_SIZE; i++) {
@@ -62,28 +66,21 @@ public:
         return static_cast<float>(output) / (QA * QB);
     }
 
+    void load(const std::string &file_path) {
+        std::ifstream file(file_path, std::ios::binary);
+        if (!file) {
+            std::cerr << "Failed to load Neural Network!\n";
+            throw std::abort;
+        }
+        
+        // Read the bytes directly into the struct
+        file.read(reinterpret_cast<char*>(this), sizeof(Network));
+        file.close();
+    }
+
 private:
     std::array<Accumulator, INPUTS> feature_weights;
     Accumulator feature_bias;
     std::array<int16_t, HIDDEN_SIZE> output_weights;
     int16_t output_bias;
 };
-
-inline void load_network(Network* nn) {
-    std::ifstream file("src/network/quantised_copy.bin", std::ios::binary);
-    if (!file) {
-        std::cerr << "Failed to load Neural Network!\n";
-        throw std::abort;
-    }
-    
-    // Read the bytes directly into the struct
-    file.read(reinterpret_cast<char*>(nn), sizeof(Network));
-    file.close();
-
-    // for (int i = 0; i < INPUTS; i++) {
-    //     for (int j = 0; j < HIDDEN_SIZE; j++) {
-    //         if (nn->feature_weights[i].vals[j])
-    //             std::cout << i << " " << j << " " << nn->feature_weights[i].vals[j] << "\n";
-    //     }
-    // }
-}

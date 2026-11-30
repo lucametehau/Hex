@@ -140,7 +140,7 @@ void UHI::uhi_loop() {
 
     nn_ = new Network();
 
-    load_network(nn_);
+    nn_->load(std::string("src/network/quantised_copy.nn"));
 
     std::string input;
     while (getline(std::cin, input)) {

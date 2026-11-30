@@ -129,7 +129,6 @@ float Searcher::play() {
     Evaluate statically current node.
     */
     if (board_.is_game_over()) {
-        std::cout << board_ << " " << static_cast<int>(board_.get_turn()) << "\n";
         return 0.0f;
     }
 
