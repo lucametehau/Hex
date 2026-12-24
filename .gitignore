@@ -2,3 +2,5 @@ hex*
 *.o
 *.bin
 *.exe
+/shuffle
+/test_network
