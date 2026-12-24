@@ -1,5 +1,7 @@
 #include "search.h"
 #include "limits.h"
+#include <algorithm>
+#include <cmath>
 #include <limits>
 #include <random>
 #include <iostream>
@@ -107,6 +109,9 @@ bool Searcher::expand(std::size_t node_idx) {
     if (tree_.size() + moves_.size() >= tree_.capacity())
         return false;
 
+    thread_local std::mt19937 rng(std::random_device{}());
+    std::shuffle(moves_.begin(), moves_.end(), rng);
+
     bool set_first = false;
     for (auto &move : moves_) {
         const auto child_node_idx = push_node(node_idx, move);
@@ -135,8 +140,14 @@ float Searcher::play() {
         return turn != board_.get_turn() ? 1.0f : 0.0f;
     }
 
-    const auto eval = nn_->evaluate(board_);
-    return 1.0f / (1.0f + std::exp(-eval));
+    auto cells = board_.get_raw_board();
+    const auto turn = static_cast<int>(board_.get_turn());
+    const float probability = 1.0f / (1.0f + std::exp(-nn_->evaluate(cells, turn)));
+
+    std::reverse(cells.begin(), cells.end());
+    const float rotated_probability = 1.0f / (1.0f + std::exp(-nn_->evaluate(cells, turn)));
+
+    return 0.5f * (probability + rotated_probability);
 }
 
 void Searcher::backprop(std::size_t node_idx, Player turn, float score) {
