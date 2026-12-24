@@ -9,21 +9,6 @@ auto get_time() {
     return std::chrono::high_resolution_clock::now();
 }
 
-void play_book(Board<BOARD_SIZE> &board) {
-    std::uniform_int_distribution<> rng;
-    const auto seed = std::chrono::high_resolution_clock::now().time_since_epoch().count() ^ (uintptr_t)&rng;
-    std::mt19937 sed(seed);
-    constexpr int BOOK_MOVES = 4;
-
-    std::vector<Move> moves;
-    moves.reserve(BOARD_SIZE * BOARD_SIZE);
-
-    for (int i = 0; i < 4; i++) {
-        board.get_legal_moves(moves);
-        board.make_move(moves[rng(sed) % moves.size()]);
-    }
-}
-
 void datagen_thread(std::atomic<std::size_t> &total_positions, std::size_t positions_goal, std::size_t nodes_limit) {
     // Datagen loop for a thread
     // we will generate 4 random moves and then let the engine play
@@ -47,7 +32,11 @@ void datagen_thread(std::atomic<std::size_t> &total_positions, std::size_t posit
         Board<BOARD_SIZE> board;
 
         // book
-        play_book(board);
+        constexpr int BOOK_MOVES = 4;
+        const auto seed = get_time().time_since_epoch().count() ^ (uintptr_t)&board;
+        std::mt19937 rng(seed);
+        for (int i = 0; i < BOOK_MOVES; i++)
+            board.make_move(board.pick_random_move(rng));
 
         // play game
         std::size_t record_count = 0;
