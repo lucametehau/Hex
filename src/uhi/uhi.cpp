@@ -1,5 +1,6 @@
 #include "uhi.h"
 #include "../search/search.h"
+#include <cstdlib>
 #include <iostream>
 #include <sstream>
 
@@ -60,7 +61,7 @@ UHI::UHI() {
         iss >> player;
         assert ((player == "white" ? Player::WHITE : Player::BLACK) == board_.get_turn());
 
-        const auto [move, score] = searcher_.search(board_, nn_, limits_);
+        const auto [move, score] = searcher_.search(board_, &nn_, limits_);
 
         std::cout << "Playing with score of " << 100.0 * score << "%\n";
 
@@ -77,7 +78,7 @@ UHI::UHI() {
 
         assert ((player == "white" ? Player::WHITE : Player::BLACK) == board_.get_turn());
 
-        const auto [move, score] = searcher_.search(board_, nn_, limits_);
+        const auto [move, score] = searcher_.search(board_, &nn_, limits_);
 
         std::cout << "Playing with score of " << 100.0 * score << "%" << std::endl;
 
@@ -138,9 +139,10 @@ UHI::UHI() {
 void UHI::uhi_loop() {
     std::cerr << "This is a noob Hex engine, welcome!" << std::endl;
 
-    nn_ = new Network();
-
-    nn_->load(std::string("src/network/quantised-64-flipped_data-1.nn"));
+    if (!nn_.load("src/network/policy-64.nn")) {
+        std::cerr << "Cannot load src/network/policy-64.nn\n";
+        std::exit(EXIT_FAILURE);
+    }
 
     std::string input;
     while (getline(std::cin, input)) {
@@ -159,6 +161,4 @@ void UHI::uhi_loop() {
         commands_[command](iss);
         std::cout << std::endl << std::endl;
     }
-
-    delete nn_;
 }

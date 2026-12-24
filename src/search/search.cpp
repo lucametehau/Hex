@@ -6,8 +6,8 @@
 #include <random>
 #include <iostream>
 
-std::size_t Searcher::push_node(std::size_t parent_index, Move move) {
-    tree_.push_back(Node(parent_index, move));
+std::size_t Searcher::push_node(std::size_t parent_index, Move move, float policy) {
+    tree_.push_back(Node(parent_index, move, policy));
     return tree_.size() - 1;
 }
 
@@ -46,7 +46,7 @@ float Searcher::get_score(
         exploit = (1.0 - beta) * exploit_normal + beta * exploit_amaf;
     }
 
-    const float exploration = EXPLORATION_CONSTANT * policy * std::sqrtf(std::log(parent_visits) / (visits + 1));
+    const float exploration = EXPLORATION_CONSTANT * policy * std::sqrt(static_cast<float>(parent_visits)) / (visits + 1);
 
     return exploit + exploration;
 }
@@ -74,7 +74,7 @@ std::size_t Searcher::select() {
             const auto wins = child_node.get_wins();
             const auto visits_amaf = child_node.get_visits_amaf();
             const auto wins_amaf = child_node.get_wins_amaf();
-            const auto policy = 1.0f / node.size();
+            const auto policy = child_node.get_policy();
 
             if (!parent_visits) {
                 best_child = child_node_idx;
@@ -112,9 +112,15 @@ bool Searcher::expand(std::size_t node_idx) {
     thread_local std::mt19937 rng(std::random_device{}());
     std::shuffle(moves_.begin(), moves_.end(), rng);
 
+    PolicyNetwork::Policy policy;
+    if (nn_)
+        policy = nn_->evaluate(board_, moves_);
+    else
+        policy.fill(1.0f / moves_.size());
+
     bool set_first = false;
     for (auto &move : moves_) {
-        const auto child_node_idx = push_node(node_idx, move);
+        const auto child_node_idx = push_node(node_idx, move, policy[move.get_pos()]);
         if (!set_first) {
             node.add_first_child(child_node_idx);
             set_first = true;
@@ -130,24 +136,13 @@ float Searcher::play() {
         return 0.0f;
     }
 
-    if (!nn_) {
-        thread_local std::mt19937 rng(std::random_device{}());
-        const auto turn = board_.get_turn();
-        while (!board_.is_game_over()) {
-            const auto move = board_.pick_random_move(rng);
-            board_.make_move(move);
-        }
-        return turn != board_.get_turn() ? 1.0f : 0.0f;
+    thread_local std::mt19937 rng(std::random_device{}());
+    const auto turn = board_.get_turn();
+    while (!board_.is_game_over()) {
+        const auto move = board_.pick_random_move(rng);
+        board_.make_move(move);
     }
-
-    auto cells = board_.get_raw_board();
-    const auto turn = static_cast<int>(board_.get_turn());
-    const float probability = 1.0f / (1.0f + std::exp(-nn_->evaluate(cells, turn)));
-
-    std::reverse(cells.begin(), cells.end());
-    const float rotated_probability = 1.0f / (1.0f + std::exp(-nn_->evaluate(cells, turn)));
-
-    return 0.5f * (probability + rotated_probability);
+    return turn != board_.get_turn() ? 1.0f : 0.0f;
 }
 
 void Searcher::backprop(std::size_t node_idx, Player turn, float score) {
@@ -180,7 +175,7 @@ void Searcher::backprop(std::size_t node_idx, Player turn, float score) {
     }
 }
 
-std::pair<Move, float> Searcher::search(Board<BOARD_SIZE> &board, Network *nn, SearchLimits &limits) {
+std::pair<Move, float> Searcher::search(Board<BOARD_SIZE> &board, const PolicyNetwork *nn, SearchLimits &limits) {
     limits.set_start_time();
     board_ = root_board_ = board;
     nn_ = nn;
