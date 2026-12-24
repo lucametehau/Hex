@@ -4,10 +4,6 @@
 #include <random>
 #include <iostream>
 
-std::uniform_int_distribution<> rng;
-const auto seed = std::chrono::high_resolution_clock::now().time_since_epoch().count() ^ (uintptr_t)&rng;
-std::mt19937 sed(seed);
-
 std::size_t Searcher::push_node(std::size_t parent_index, Move move) {
     tree_.push_back(Node(parent_index, move));
     return tree_.size() - 1;
@@ -125,11 +121,18 @@ bool Searcher::expand(std::size_t node_idx) {
 }
 
 float Searcher::play() {
-    /*
-    Evaluate statically current node.
-    */
     if (board_.is_game_over()) {
         return 0.0f;
+    }
+
+    if (!nn_) {
+        thread_local std::mt19937 rng(std::random_device{}());
+        const auto turn = board_.get_turn();
+        while (!board_.is_game_over()) {
+            const auto move = board_.pick_random_move(rng);
+            board_.make_move(move);
+        }
+        return turn != board_.get_turn() ? 1.0f : 0.0f;
     }
 
     const auto eval = nn_->evaluate(board_);

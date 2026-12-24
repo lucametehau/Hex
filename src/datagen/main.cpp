@@ -56,7 +56,7 @@ void datagen_thread(std::atomic<std::size_t> &total_positions, std::size_t posit
             records[record_count].stm = static_cast<int>(board.get_turn()) + 1;
             record_count++;
 
-            auto [move, score] = searcher.search(board, limits);
+            auto [move, score] = searcher.search(board, nullptr, limits);
 
             board.make_move(move);
         }
