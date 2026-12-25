@@ -23,6 +23,8 @@ public:
 
     std::vector<Move> get_legal_moves() const;
 
+    std::vector<Move> get_bridge_saves() const;
+
     bool is_game_over();
 
     Player get_turn() const {
@@ -85,6 +87,17 @@ private:
     }
 
 private:
+    static constexpr std::array<std::pair<int, int>, 6> neighbors = {{
+        {0, -1}, {-1, 0}, {-1, 1}, {0, 1}, {1, 0}, {1, -1}
+    }};
+
+    struct Bridge {
+        int a, b;
+        int first, second;
+    };
+
+    void add_bridges(int pos, int directions = 6);
+
     struct UndoState {
         Move move;
         int op;
@@ -93,6 +106,7 @@ private:
     Player turn_;
     std::array<int, 4> edges_;
     std::vector<Player> board_;
+    std::vector<Bridge> bridges_;
     std::vector<UndoState> states_;
     DSU dsu_;
     FastSet<Size*Size> empty_positions_;
@@ -113,10 +127,6 @@ Board<Size>::Board() : board_(Size * Size, Player::NONE), dsu_(Size * Size + 4) 
 
 template<int Size>
 void Board<Size>::make_move(Move move) {
-    constexpr std::array<std::pair<int, int>, 6> directions = {{
-        {0, -1}, {0, 1}, {-1, 0}, {1, 0}, {-1, 1}, {1, -1}
-    }};
-
     auto pos = move.get_pos();
     auto row = pos / Size, col = pos % Size;
     int operations = 0;
@@ -127,7 +137,7 @@ void Board<Size>::make_move(Move move) {
 
     // std::cout << move.to_string(Size) << " " << pos << "\n";
 
-    for (auto &[dx, dy] : directions) {
+    for (auto &[dx, dy] : neighbors) {
         int new_row = row + dx, new_col = col + dy;
         auto new_pos = get_pos(new_row, new_col);
 
@@ -149,6 +159,13 @@ void Board<Size>::make_move(Move move) {
         }
     }
 
+    std::erase_if(bridges_, [&](const Bridge &bridge) {
+        if (board_[bridge.first] != Player::NONE && board_[bridge.second] != Player::NONE)
+            return true;
+        return operations >= 2 && board_[bridge.a] == turn_ && dsu_.is_connected(bridge.a, bridge.b);
+    });
+    add_bridges(pos);
+
     turn_ = turn_ == Player::WHITE ? Player::BLACK : Player::WHITE;
     states_.emplace_back(move, operations);
     
@@ -168,6 +185,45 @@ void Board<Size>::undo() {
     empty_positions_.add(pos);
     board_[pos] = Player::NONE;
     turn_ = turn_ == Player::WHITE ? Player::BLACK : Player::WHITE;
+
+    bridges_.clear();
+    for (const auto &state : states_)
+        add_bridges(state.move.get_pos(), 3);
+}
+
+template<int Size>
+void Board<Size>::add_bridges(int pos, int directions) {
+    const int row = pos / Size, col = pos % Size;
+    for (int i = 0; i < directions; i++) {
+        const auto [dr1, dc1] = neighbors[i];
+        const auto [dr2, dc2] = neighbors[(i + 1) % 6];
+        const int r = row + dr1 + dr2, c = col + dc1 + dc2;
+        if (!is_inside(r, c))
+            continue;
+
+        const int other = get_pos(r, c);
+        if (board_[other] != board_[pos] || dsu_.is_connected(pos, other))
+            continue;
+
+        const int first = get_pos(row + dr1, col + dc1);
+        const int second = get_pos(row + dr2, col + dc2);
+        if (board_[first] == Player::NONE || board_[second] == Player::NONE)
+            bridges_.push_back({pos, other, first, second});
+    }
+}
+
+template<int Size>
+std::vector<Move> Board<Size>::get_bridge_saves() const {
+    std::vector<Move> saves;
+    for (const auto &bridge : bridges_) {
+        if (board_[bridge.a] != turn_)
+            continue;
+        if (board_[bridge.first] != Player::NONE)
+            saves.emplace_back(bridge.second);
+        else if (board_[bridge.second] != Player::NONE)
+            saves.emplace_back(bridge.first);
+    }
+    return saves;
 }
 
 template<int Size>
@@ -189,16 +245,12 @@ bool Board<Size>::is_game_over() {
 
 template<int Size>
 int Board<Size>::get_adjacent(Move move) {
-    constexpr std::array<std::pair<int, int>, 6> directions2 = {{
-        {0, -1}, {-1, 0}, {-1, 1}, {0, 1}, {1, 0}, {1, -1}
-    }};
-
     auto pos = move.get_pos();
     auto row = pos / Size, col = pos % Size;
 
     int val = 0;
 
-    for (auto &[dx, dy] : directions2) {
+    for (auto &[dx, dy] : neighbors) {
         int new_row = row + dx, new_col = col + dy;
         auto new_pos = get_pos(new_row, new_col);
 

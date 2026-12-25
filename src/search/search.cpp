@@ -144,9 +144,14 @@ float Searcher::play(std::size_t node_idx) {
     /*
     Play out random game starting from selected leaf.
     */
+    constexpr int BRIDGE_SAVE_PERCENT = 50;
     const auto cur = board_.get_turn();
     while (!board_.is_game_over()) {
-        const auto moves = board_.get_legal_moves();
+        std::vector<Move> moves;
+        if (rng(sed) % 100 < BRIDGE_SAVE_PERCENT)
+            moves = board_.get_bridge_saves();
+        if (moves.empty())
+            moves = board_.get_legal_moves();
         const auto move = moves[rng(sed) % moves.size()];
         playout_played_by_[move.get_pos()] = board_.get_turn();
         board_.make_move(move);

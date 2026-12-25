@@ -3,6 +3,9 @@ import math
 import sys
 import concurrent.futures
 import threading
+import re
+import tempfile
+from contextlib import closing
 
 # We need a lock to prevent parallel threads from printing over each other
 print_lock = threading.Lock()
@@ -10,18 +13,22 @@ print_lock = threading.Lock()
 class GTPEngine:
     def __init__(self, binary_path, name):
         self.name = name
+        self.stderr = tempfile.TemporaryFile(mode="w+")
         self.process = subprocess.Popen(
             [binary_path],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE, 
+            stderr=self.stderr,
             text=True,
-            bufsize=1 
+            bufsize=0
         )
 
     def send(self, cmd):
-        self.process.stdin.write(cmd + "\n")
-        self.process.stdin.flush()
+        try:
+            self.process.stdin.write(cmd + "\n")
+        except BrokenPipeError:
+            # Read EOF below to report the engine's startup error.
+            pass
         
         response = ""
         while True:
@@ -29,19 +36,28 @@ class GTPEngine:
             if line == "\n": 
                 break
             if line == "":
-                err = self.process.stderr.read()
-                print("STDERR:", err)
-                raise RuntimeError(f"{self.name} died after command: {cmd}")
+                self.stderr.seek(0)
+                raise RuntimeError(f"{self.name} died after {cmd}\n{self.stderr.read()}")
             response += line
-            
-        return response[2:].strip()
+
+        if not response.startswith("="):
+            raise RuntimeError(f"{self.name} failed {cmd}: {response.strip()}")
+        result = response[1:].strip()
+        if cmd.startswith("genmove "):
+            # Some builds print search statistics before the move.
+            result = result.rsplit("\n", 1)[-1].strip().lower()
+            if not re.fullmatch(r"resign|[a-m](?:[1-9]|1[0-3])", result):
+                raise RuntimeError(f"{self.name} returned an invalid move: {result!r}")
+        return result
 
     def close(self):
         try:
-            self.send("quit")
-            self.process.terminate()
-        except:
-            pass
+            self.process.communicate("quit\n", timeout=1)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            self.process.communicate()
+        finally:
+            self.stderr.close()
 
 def calculate_elo(wins, losses):
     total = wins + losses
@@ -54,17 +70,19 @@ def calculate_elo(wins, losses):
     return -400.0 * math.log10(1.0 / win_rate - 1.0)
 
 def play_game(engine_black, engine_white, timelimit, nodes, verbose=False):
-    engine_black.send(f"setoption time {timelimit}")
-    engine_black.send(f"setoption nodes {nodes}")
-    engine_black.send("clear_board")
-    engine_white.send(f"setoption time {timelimit}")
-    engine_white.send(f"setoption nodes {nodes}")
-    engine_white.send("clear_board")
+    for engine in (engine_black, engine_white):
+        engine.send(f"setoption nodes {nodes}")
+        # Allocate the search tree before the first timed move.
+        engine.send("setoption time 0")
+        engine.send("genmove black")
+        engine.send("clear_board")
+        # SearchLimits stops when elapsed whole milliseconds exceed the limit.
+        engine.send(f"setoption time {timelimit - 1}")
 
     while True:
         # Black's Turn
         b_move = engine_black.send("genmove black")
-        if b_move.lower() == "resign" or b_move == "":
+        if b_move == "resign":
             return 2 # Player 2 (White) wins
 
         engine_white.send(f"play black {b_move}")
@@ -74,7 +92,7 @@ def play_game(engine_black, engine_white, timelimit, nodes, verbose=False):
 
         # White's Turn
         w_move = engine_white.send("genmove white")
-        if w_move.lower() == "resign" or w_move == "":
+        if w_move == "resign":
             return 1 # Player 1 (Black) wins
 
         engine_black.send(f"play white {w_move}")
@@ -84,24 +102,10 @@ def play_game(engine_black, engine_white, timelimit, nodes, verbose=False):
 
 def play_single_match(bin_a, bin_b, timelimit, nodes, game_index, verbose=False):
     """Worker function that spins up fresh engines for one single game."""
-    engine_a = GTPEngine(bin_a, "Engine A")
-    engine_b = GTPEngine(bin_b, "Engine B")
-    
-    # Swap colors based on the game index
-    is_a_black = (game_index % 2 == 0)
-    
-    if is_a_black:
-        winner = play_game(engine_a, engine_b, timelimit, nodes, verbose)
-        a_won = (winner == 1)
-    else:
-        winner = play_game(engine_b, engine_a, timelimit, nodes, verbose)
-        a_won = (winner == 2)
-        
-    # Clean up the subprocesses so we don't leak memory
-    engine_a.close()
-    engine_b.close()
-    
-    return a_won
+    with closing(GTPEngine(bin_a, "Engine A")) as engine_a, closing(GTPEngine(bin_b, "Engine B")) as engine_b:
+        if game_index % 2 == 0:
+            return play_game(engine_a, engine_b, timelimit, nodes, verbose) == 1
+        return play_game(engine_b, engine_a, timelimit, nodes, verbose) == 2
 
 def run_tournament(bin_a, bin_b, games, timelimit, nodes, concurrency):
     wins_a = 0
@@ -139,9 +143,9 @@ def run_tournament(bin_a, bin_b, games, timelimit, nodes, concurrency):
     print("="*30)
 
 if __name__ == "__main__":
-    # Example usage: python3 arena.py ./hex_old ./hex_new 100 1000 8
+    # Example usage: python3 arena.py ./hex_old ./hex_new 100 15 200000 8
     if len(sys.argv) != 7:
-        print("Usage: python3 arena.py <binary1> <binary2> <games> <timelimit> <nodes> <threads>")
+        print("Usage: python3 arena.py <binary1> <binary2> <games> <milliseconds_per_move> <nodes> <threads>")
         sys.exit(1)
 
     bin_a = sys.argv[1]
@@ -150,6 +154,12 @@ if __name__ == "__main__":
     timelimit = int(sys.argv[4])
     nodes = int(sys.argv[5])
     concurrency = int(sys.argv[6])
+
+    if timelimit < 1:
+        sys.exit("Time per move must be at least 1 ms.")
+    # Expansion requires root + legal moves to fit strictly below the node limit.
+    if nodes <= 1 + 13 * 13:
+        sys.exit("Use at least 171 nodes for 13x13 Hex.")
 
     if concurrency == 0:
         play_single_match(bin_a, bin_b, timelimit, nodes, 0, True)
