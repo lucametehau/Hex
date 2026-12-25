@@ -25,6 +25,8 @@ private:
 
     bool expand(std::size_t node_idx);
 
+    Move playout_move(unsigned random);
+
     float play(std::size_t node_idx);
 
     void backprop(std::size_t node_idx, Player turn, float score);

@@ -31,6 +31,10 @@ public:
         index_[x] = -1;
     }
 
+    int sample(unsigned random) const {
+        return data_[random % data_.size()];
+    }
+
     std::vector<int> get() const {
         return data_;
     }

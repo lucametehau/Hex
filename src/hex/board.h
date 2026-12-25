@@ -4,6 +4,7 @@
 #include "move.h"
 #include <array>
 #include <fstream>
+#include <optional>
 #include <ostream>
 
 enum class Player {
@@ -22,6 +23,16 @@ public:
     void undo();
 
     std::vector<Move> get_legal_moves() const;
+
+    std::optional<Move> get_last_move() const {
+        if (states_.empty())
+            return std::nullopt;
+        return states_.back().move;
+    }
+
+    Move get_random_move(unsigned random) const {
+        return Move(empty_positions_.sample(random));
+    }
 
     bool is_game_over();
 
