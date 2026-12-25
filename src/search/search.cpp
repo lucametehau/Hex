@@ -140,19 +140,49 @@ std::vector<Move> Searcher::get_relevant_moves() {
     return relevant_moves;
 }
 
+Move Searcher::playout_move(unsigned random) {
+    struct Replies {
+        int count;
+        int offsets[3];
+    };
+    static constexpr auto replies = [] {
+        constexpr int offsets[] = {-1, -BOARD_SIZE, 1 - BOARD_SIZE, 1, BOARD_SIZE, BOARD_SIZE - 1};
+        std::array<Replies, 729> table{};
+        for (int code = 0; code < 729; ++code) {
+            int cells[6];
+            int x = code;
+            for (int i = 5; i >= 0; --i) {
+                cells[i] = x % 3;
+                x /= 3;
+            }
+            // Clockwise around the cut, look for friendly, empty, friendly.
+            //  x x
+            // x O x
+            //  x x
+            auto &entry = table[code];
+            for (int i = 0; i < 6; ++i) {
+                if (cells[i] == 0 && cells[(i + 5) % 6] == 1 && cells[(i + 1) % 6] == 1)
+                    entry.offsets[entry.count++] = offsets[i];
+            }
+        }
+        return table;
+    }();
+
+    if (const auto last = board_.get_last_move()) {
+        const auto &entry = replies[board_.get_adjacent(*last)];
+        if (entry.count)
+            return Move(last->get_pos() + entry.offsets[random % entry.count]);
+    }
+    return board_.get_random_move(random);
+}
+
 float Searcher::play(std::size_t node_idx) {
     /*
     Play out random game starting from selected leaf.
     */
-    constexpr int BRIDGE_SAVE_PERCENT = 50;
     const auto cur = board_.get_turn();
     while (!board_.is_game_over()) {
-        std::vector<Move> moves;
-        if (rng(sed) % 100 < BRIDGE_SAVE_PERCENT)
-            moves = board_.get_bridge_saves();
-        if (moves.empty())
-            moves = board_.get_legal_moves();
-        const auto move = moves[rng(sed) % moves.size()];
+        const auto move = playout_move(rng(sed));
         playout_played_by_[move.get_pos()] = board_.get_turn();
         board_.make_move(move);
     }
