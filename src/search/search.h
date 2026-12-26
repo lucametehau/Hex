@@ -10,7 +10,7 @@ constexpr std::size_t inf = std::numeric_limits<std::size_t>::max();
 constexpr int BOARD_SIZE = 13;
 
 constexpr float FPU_CONSTANT = 1.0f;
-constexpr float EXPLORATION_CONSTANT = 1.414f;
+constexpr float EXPLORATION_CONSTANT = 0.05f;
 
 namespace counter_move {
     constexpr int TOTAL_CELLS = BOARD_SIZE * BOARD_SIZE;
