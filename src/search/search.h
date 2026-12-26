@@ -12,6 +12,12 @@ constexpr int BOARD_SIZE = 13;
 constexpr float FPU_CONSTANT = 1.0f;
 constexpr float EXPLORATION_CONSTANT = 1.414f;
 
+namespace counter_move {
+    constexpr int TOTAL_CELLS = BOARD_SIZE * BOARD_SIZE;
+    constexpr unsigned char NO_MOVE = 255;
+    static_assert(TOTAL_CELLS <= NO_MOVE);
+}
+
 class Searcher {
 public:
     Searcher() = default;
@@ -27,7 +33,9 @@ private:
 
     Move playout_move(unsigned random);
 
-    float play(std::size_t node_idx);
+    float play();
+
+    void update_counter_moves(std::size_t first_move);
 
     void backprop(std::size_t node_idx, Player turn, float score);
 
@@ -42,6 +50,7 @@ private:
     std::vector<Node> tree_;
     std::size_t nodes_;
     AdjacentValues adj_values;
+    unsigned char counter_move_[2][counter_move::TOTAL_CELLS];
 
     std::array<Player, BOARD_SIZE * BOARD_SIZE> playout_played_by_;
 };
