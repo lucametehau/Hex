@@ -24,10 +24,22 @@ public:
 
     std::vector<Move> get_legal_moves() const;
 
+    std::size_t get_move_count() const {
+        return states_.size();
+    }
+
+    Move get_move(std::size_t ply) const {
+        return states_[ply].move;
+    }
+
     std::optional<Move> get_last_move() const {
         if (states_.empty())
             return std::nullopt;
         return states_.back().move;
+    }
+
+    bool is_empty(int pos) const {
+        return board_[pos] == Player::NONE;
     }
 
     Move get_random_move(unsigned random) const {
