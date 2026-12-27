@@ -7,7 +7,7 @@ class DSU {
 public:
     DSU() = default;
 
-    DSU(std::size_t n) : par_(n), sz_(n, 1) {
+    explicit DSU(std::size_t n) : par_(n), sz_(n, 1) {
         for (int i = 0; i < n; i++)
             par_[i] = i;
     }

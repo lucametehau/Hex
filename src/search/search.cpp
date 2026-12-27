@@ -249,7 +249,7 @@ void Searcher::backprop(std::size_t node_idx, Player turn, float score) {
     }
 }
 
-std::pair<Move, float> Searcher::search(Board<BOARD_SIZE> &board, SearchLimits &limits) {
+std::pair<Move, float> Searcher::search(const Board<BOARD_SIZE> &board, SearchLimits &limits) {
     limits.set_start_time();
     nodes_ = 0;
     counter_move_ = {};
