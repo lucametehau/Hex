@@ -2,6 +2,7 @@
 #include "adjacent.h"
 #include "node.h"
 #include "limits.h"
+#include "virtual_connections.h"
 #include "../hex/board.h"
 #include <array>
 #include <limits>
@@ -17,6 +18,8 @@ using Move = Board<BOARD_SIZE>::Move;
 
 constexpr float FPU_CONSTANT = 1.0f;
 constexpr float EXPLORATION_CONSTANT = 0.05f;
+constexpr float BRIDGE_CUT_BONUS = 0.05f;
+constexpr float BRIDGE_CUT_DECAY = 10000.0f;
 
 class Searcher {
 public:
@@ -50,14 +53,18 @@ private:
 
     std::size_t push_node(std::size_t parent_index, Move move);
 
-    std::vector<Move> get_relevant_moves();
+    std::vector<Move> get_relevant_moves(bool root);
 
 private:
+    using Carrier = VirtualConnections<BOARD_SIZE>::Carrier;
     Board<BOARD_SIZE> board_, root_board_;
     std::vector<Node<Move>> tree_;
     std::size_t nodes_;
     AdjacentValues adj_values;
     std::array<std::array<Move, BOARD_SIZE * BOARD_SIZE>, 2> counter_move_;
+
+    Move winning_move_;
+    Carrier must_play_, bridge_cuts_;
 
     std::array<Player, BOARD_SIZE * BOARD_SIZE> playout_played_by_;
 };

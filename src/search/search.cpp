@@ -85,7 +85,10 @@ std::size_t Searcher::select() {
                 break;
             }
 
-            const float score = get_score(parent_visits, visits, wins, visits_amaf, wins_amaf, policy, 1.0 * node.get_wins() / node.get_visits());
+            float score = get_score(parent_visits, visits, wins, visits_amaf, wins_amaf, policy, 1.0 * node.get_wins() / node.get_visits());
+            // bonus for cutting a bridge at the root
+            if (node_idx == 0 && bridge_cuts_[child_node.get_move().get_pos()])
+                score += BRIDGE_CUT_BONUS / (1.0f + visits / BRIDGE_CUT_DECAY);
 
             if (score > best_score) {
                 best_score = score;
@@ -108,7 +111,7 @@ bool Searcher::expand(std::size_t node_idx) {
     */
     auto &node = tree_[node_idx];
 
-    const auto moves = get_relevant_moves();
+    const auto moves = get_relevant_moves(node_idx == 0);
 
     if (nodes_ + moves.size() >= tree_.size())
         return false;
@@ -126,20 +129,20 @@ bool Searcher::expand(std::size_t node_idx) {
     return true;
 }
 
-std::vector<Move> Searcher::get_relevant_moves() {
-    const auto moves = board_.get_legal_moves();
-    std::vector<Move> relevant_moves;
-    relevant_moves.reserve(moves.size());
-    for (auto &move : moves) {
+std::vector<Move> Searcher::get_relevant_moves(bool root) {
+    auto moves = board_.get_legal_moves();
+    if (root && must_play_.any())
+        std::erase_if(moves, [&](Move move) { return !must_play_[move.get_pos()]; });
+
+    // keep all candidates if the adjacency filter rejects every move
+    std::size_t count = 0;
+    for (auto move : moves) {
         if (adj_values.get_value(board_.get_adjacent(move)) > -INF)
-            relevant_moves.emplace_back(move);
+            moves[count++] = move;
     }
-    if(relevant_moves.size() == 0) {
-        for(auto &move : moves) {
-            relevant_moves.emplace_back(move);
-        }
-    }
-    return relevant_moves;
+    if (count)
+        moves.resize(count);
+    return moves;
 }
 
 Move Searcher::playout_move(unsigned random) {
@@ -250,6 +253,12 @@ void Searcher::backprop(std::size_t node_idx, Player turn, float score) {
 }
 
 Searcher::Analysis Searcher::get_analysis() const {
+    if (winning_move_.is_valid()) {
+        Node child(0, winning_move_);
+        child.update_stats(1.0f);
+        return {2, 0, {child}};
+    }
+
     if (tree_.empty())
         return {};
 
@@ -265,6 +274,18 @@ Searcher::Analysis Searcher::get_analysis() const {
 
 std::pair<Move, float> Searcher::search(const Board<BOARD_SIZE> &board, SearchLimits &limits) {
     limits.set_start_time();
+
+    const auto turn = board.get_turn();
+    winning_move_ = VirtualConnections(board, turn).win;
+    if (winning_move_.is_valid())
+        return {winning_move_, 1.0f};
+
+    const auto opponent = turn == Player::WHITE ? Player::BLACK : Player::WHITE;
+    const VirtualConnections threats(board, opponent);
+    const bool defend = threats.win.is_valid();
+    must_play_ = defend ? threats.must_play : Carrier{};
+    bridge_cuts_ = defend ? Carrier{} : threats.bridges;
+
     nodes_ = 0;
     counter_move_ = {};
     board_ = root_board_ = board;
@@ -276,7 +297,8 @@ std::pair<Move, float> Searcher::search(const Board<BOARD_SIZE> &board, SearchLi
     int iterations = 0;
     constexpr int max_iterations = 1'000'000;
 
-    while (iterations < max_iterations && !limits.check_time_elapsed()) {
+    // Visit the root, expand it, then visit a child even on a very short clock.
+    while (iterations < max_iterations && (iterations < 3 || !limits.check_time_elapsed())) {
         iteration();
         iterations++;
     }
