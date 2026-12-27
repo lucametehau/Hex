@@ -38,12 +38,11 @@ public:
         par_[x] = old_par_x;
     }
 
-    bool is_connected(int x, int y) {
+    bool is_connected(int x, int y) const {
         return get_par(x) == get_par(y);
     }
 
-private:
-    int get_par(int x) {
+    int get_par(int x) const {
         if (x == par_[x])
             return x;
         return get_par(par_[x]);

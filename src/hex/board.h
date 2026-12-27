@@ -44,6 +44,15 @@ public:
         return board_[pos] == Player::NONE;
     }
 
+    int get_group(int pos) const {
+        return dsu_.get_par(pos);
+    }
+
+    std::pair<int, int> get_goal_groups(Player player) const {
+        int side = player == Player::WHITE ? 0 : 1;
+        return {get_group(edges_[side]), get_group(edges_[side + 2])};
+    }
+
     Move get_random_move(unsigned random) const {
         return Move(empty_positions_.sample(random));
     }
@@ -96,11 +105,6 @@ public:
         return os;
     }
 
-private:
-    int get_pos(int row, int col) const {
-        return row * Size + col;
-    }
-
     bool is_inside(int row, int col) const {
         return 0 <= row && row < Size && 0 <= col && col < Size;
     }
@@ -109,11 +113,15 @@ private:
         return board_[get_pos(row, col)];
     }
 
-private:
     // Clockwise from the left, matching the bridge offsets in Searcher::playout_move.
     static constexpr std::array<std::pair<int, int>, 6> directions = {{
         {0, -1}, {-1, 0}, {-1, 1}, {0, 1}, {1, 0}, {1, -1}
     }};
+
+private:
+    int get_pos(int row, int col) const {
+        return row * Size + col;
+    }
 
     struct UndoState {
         Move move;
