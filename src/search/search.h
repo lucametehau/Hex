@@ -8,7 +8,11 @@
 
 constexpr std::size_t inf = std::numeric_limits<std::size_t>::max();
 
+#ifdef HEX_BOARD_SIZE
+constexpr int BOARD_SIZE = HEX_BOARD_SIZE;
+#else
 constexpr int BOARD_SIZE = 13;
+#endif
 using Move = Board<BOARD_SIZE>::Move;
 
 constexpr float FPU_CONSTANT = 1.0f;
@@ -19,6 +23,13 @@ public:
     Searcher() = default;
 
     std::pair<Move, float> search(const Board<BOARD_SIZE> &board, SearchLimits &limits);
+
+    struct Analysis {
+        std::size_t nodes, playouts;
+        std::vector<Node<Move>> moves;
+    };
+
+    Analysis get_analysis() const;
 
 private:
     float get_score(std::size_t parent_visits, std::size_t visits, float wins, std::size_t visits_amaf, float wins_amaf, float policy, float parent_exploit);

@@ -249,6 +249,20 @@ void Searcher::backprop(std::size_t node_idx, Player turn, float score) {
     }
 }
 
+Searcher::Analysis Searcher::get_analysis() const {
+    if (tree_.empty())
+        return {};
+
+    const auto &root = tree_.front();
+    Analysis analysis{nodes_, root.get_visits(), {}};
+    for (std::size_t i = 0; i < root.size(); ++i) {
+        const auto &child = tree_[root.at(i)];
+        if (child.get_visits())
+            analysis.moves.push_back(child);
+    }
+    return analysis;
+}
+
 std::pair<Move, float> Searcher::search(const Board<BOARD_SIZE> &board, SearchLimits &limits) {
     limits.set_start_time();
     nodes_ = 0;
