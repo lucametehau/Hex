@@ -3,20 +3,16 @@
 #include "node.h"
 #include "limits.h"
 #include "../hex/board.h"
+#include <array>
 #include <limits>
 
 constexpr std::size_t inf = std::numeric_limits<std::size_t>::max();
 
 constexpr int BOARD_SIZE = 13;
+using Move = Board<BOARD_SIZE>::Move;
 
 constexpr float FPU_CONSTANT = 1.0f;
 constexpr float EXPLORATION_CONSTANT = 0.05f;
-
-namespace counter_move {
-    constexpr int TOTAL_CELLS = BOARD_SIZE * BOARD_SIZE;
-    constexpr unsigned char NO_MOVE = 255;
-    static_assert(TOTAL_CELLS <= NO_MOVE);
-}
 
 class Searcher {
 public:
@@ -47,10 +43,10 @@ private:
 
 private:
     Board<BOARD_SIZE> board_, root_board_;
-    std::vector<Node> tree_;
+    std::vector<Node<Move>> tree_;
     std::size_t nodes_;
     AdjacentValues adj_values;
-    unsigned char counter_move_[2][counter_move::TOTAL_CELLS];
+    std::array<std::array<Move, BOARD_SIZE * BOARD_SIZE>, 2> counter_move_;
 
     std::array<Player, BOARD_SIZE * BOARD_SIZE> playout_played_by_;
 };

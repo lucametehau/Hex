@@ -1,7 +1,7 @@
 #pragma once
-#include "../hex/move.h"
-#include <vector>
+#include <cstddef>
 
+template<typename Move>
 class Node {
 public:
     Node() = default;

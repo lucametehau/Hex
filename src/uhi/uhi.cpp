@@ -1,5 +1,6 @@
 #include "uhi.h"
 #include "../search/search.h"
+#include <format>
 #include <iostream>
 #include <sstream>
 
@@ -31,7 +32,7 @@ UHI::UHI() {
 
         std::string move;
         iss >> move;
-        board_.make_move(Move(move, BOARD_SIZE));
+        board_.make_move(Move(move));
     };
     commands_["reg_genmove"] = [&](std::istringstream &iss) {
         std::string player;
@@ -40,7 +41,7 @@ UHI::UHI() {
 
         const auto [move, score] = searcher_.search(board_, limits_);
 
-        std::cout << move.to_string(BOARD_SIZE) << "" << std::endl;
+        std::cout << move.to_string() << "" << std::endl;
 
         std::cerr << "Playing with score of " << 100.0 * score << "%";
     };
@@ -57,7 +58,7 @@ UHI::UHI() {
 
         const auto [move, score] = searcher_.search(board_, limits_);
 
-        std::cout << move.to_string(BOARD_SIZE);
+        std::cout << move.to_string();
 
         std::cerr << std::endl << "Playing with score of " << 100.0 * score << "%";
 
@@ -69,7 +70,7 @@ UHI::UHI() {
     commands_["all_legal_moves"] = [&](std::istringstream&) {
         const auto moves = board_.get_legal_moves();
         for (auto &move : moves)
-            std::cout << move.to_string(BOARD_SIZE) << " ";
+            std::cout << move.to_string() << " ";
     };
 
     // server interaction

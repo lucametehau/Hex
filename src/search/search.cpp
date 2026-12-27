@@ -2,7 +2,8 @@
 #include "limits.h"
 #include "adjacent.h"
 #include <algorithm>
-#include <cstring>
+#include <cmath>
+#include <format>
 #include <limits>
 #include <random>
 #include <iostream>
@@ -44,7 +45,6 @@ float Searcher::get_score(
     if (visits || visits_amaf) {
         const float exploit_normal = !visits ? fpu_constant : wins / visits;
         const float exploit_amaf = !visits_amaf ? fpu_constant : wins_amaf / visits_amaf;
-
         const float beta = visits_amaf / (visits_amaf + visits + visits_amaf * visits / 10000.0);
 
         exploit = (1.0 - beta) * exploit_normal + beta * exploit_amaf;
@@ -73,7 +73,7 @@ std::size_t Searcher::select() {
         auto parent_visits = node.get_visits();
         for (std::size_t i = 0; i < node.size(); i++) {
             const auto child_node_idx = node.at(i);
-            const auto child_node = tree_[child_node_idx];
+            const auto &child_node = tree_[child_node_idx];
             const auto visits = child_node.get_visits();
             const auto wins = child_node.get_wins();
             const auto visits_amaf = child_node.get_visits_amaf();
@@ -179,8 +179,8 @@ Move Searcher::playout_move(unsigned random) {
         // counter move
         const auto player = static_cast<int>(board_.get_turn());
         const auto reply = counter_move_[player][last->get_pos()];
-        if (reply != counter_move::NO_MOVE && board_.is_empty(reply))
-            return Move(reply);
+        if (reply.is_valid() && board_.is_empty(reply.get_pos()))
+            return reply;
     }
     return board_.get_random_move(random);
 }
@@ -208,14 +208,14 @@ void Searcher::update_counter_moves(std::size_t first_move) {
 
     for (auto i = first_reply; i < board_.get_move_count(); ++i) {
         const auto previous = board_.get_move(i - 1).get_pos();
-        const auto move = board_.get_move(i).get_pos();
-        const auto player = playout_played_by_[move];
+        const auto move = board_.get_move(i);
+        const auto player = playout_played_by_[move.get_pos()];
         auto &reply = counter_move_[static_cast<int>(player)][previous];
 
         if (player != loser)
             reply = move;
         else if (reply == move)
-            reply = counter_move::NO_MOVE;
+            reply = {};
     }
 }
 
@@ -252,7 +252,7 @@ void Searcher::backprop(std::size_t node_idx, Player turn, float score) {
 std::pair<Move, float> Searcher::search(Board<BOARD_SIZE> &board, SearchLimits &limits) {
     limits.set_start_time();
     nodes_ = 0;
-    std::memset(counter_move_, counter_move::NO_MOVE, sizeof(counter_move_));
+    counter_move_ = {};
     board_ = root_board_ = board;
     tree_.resize(limits.get_max_nodes());
 
