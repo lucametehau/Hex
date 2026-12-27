@@ -3,3 +3,6 @@ hex*
 compile_commands.json
 .vscode
 .cache
+*.bin
+/shuffle
+/test_network

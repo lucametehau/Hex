@@ -1,11 +1,14 @@
 #include "uhi.h"
 #include "../search/search.h"
+#include <format>
 #include <iostream>
 #include <sstream>
 
-constexpr std::string_view VERSION = "1.4";
+#ifndef HEX_VERSION
+#define HEX_VERSION "dev"
+#endif
 
-UHI::UHI() {
+UHI::UHI(const PolicyNetwork *network) : searcher_(network) {
     // create command map
     commands_["boardsize"] = [&](std::istringstream &iss){
         int n;
@@ -77,7 +80,7 @@ UHI::UHI() {
         std::cout << "Abeille";
     };
     commands_["version"] = [&](std::istringstream&) {
-        std::cout << VERSION;
+        std::cout << HEX_VERSION;
     };
     commands_["protocol_version"] = [&](std::istringstream&) {
         std::cout << "2";

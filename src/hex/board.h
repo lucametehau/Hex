@@ -3,6 +3,7 @@
 #include "../utils/fast_set.h"
 #include "move.h"
 #include <array>
+#include <cstdint>
 #include <fstream>
 #include <optional>
 #include <ostream>
@@ -10,6 +11,8 @@
 enum class Player {
     WHITE, BLACK, NONE
 };
+
+constexpr int BOARD_SIZE = 13;
 
 template<int Size>
 class Board {
@@ -50,6 +53,13 @@ public:
 
     Player get_turn() const {
         return turn_;
+    }
+
+    std::array<uint8_t, Size * Size> get_raw_board() const {
+        std::array<uint8_t, Size * Size> cells;
+        for (std::size_t i = 0; i < cells.size(); ++i)
+            cells[i] = static_cast<uint8_t>(board_[i]);
+        return cells;
     }
 
     // Returns the 6 adjacent positions in base 3, with 0 for empty,

@@ -2,42 +2,40 @@
 #include "limits.h"
 #include "adjacent.h"
 #include <algorithm>
+#include <cmath>
 #include <cstring>
+#include <format>
 #include <limits>
-#include <random>
 #include <iostream>
 
-std::uniform_int_distribution<> rng;
-const auto seed = std::chrono::high_resolution_clock::now().time_since_epoch().count() ^ (uintptr_t)&rng;
-std::mt19937 sed(seed);
-
-std::size_t Searcher::push_node(std::size_t parent_index, Move move) {
+std::size_t Searcher::push_node(std::size_t parent_index, Move move, float policy) {
     auto idx = nodes_++;
-    tree_[idx] = Node(parent_index, move);
+    tree_[idx] = Node(parent_index, move, policy);
     return idx;
 }
 
-void Searcher::iteration() {
+bool Searcher::iteration() {
     board_ = root_board_;
     std::fill(playout_played_by_.begin(), playout_played_by_.end(), Player::NONE);
 
     const auto node_idx = select();
 
     if (!board_.is_game_over() && tree_[node_idx].get_visits() && !expand(node_idx))
-        return;
+        return false;
 
     const auto node_turn = board_.get_turn();
 
     auto score = play();
 
     backprop(node_idx, node_turn, score);
+    return true;
 }
 
 float Searcher::get_score(
     std::size_t parent_visits, std::size_t visits, float wins, std::size_t visits_amaf, float wins_amaf, 
     float policy,  float parent_exploit
 ) {
-    // UCT + RAVE + FPU
+    // PUCT + RAVE + FPU
     const float fpu_constant = !parent_visits ? FPU_CONSTANT : 1.0f - parent_exploit;
     float exploit = fpu_constant;
 
@@ -78,7 +76,7 @@ std::size_t Searcher::select() {
             const auto wins = child_node.get_wins();
             const auto visits_amaf = child_node.get_visits_amaf();
             const auto wins_amaf = child_node.get_wins_amaf();
-            const auto policy = 1.0f / node.size();
+            const auto policy = child_node.get_policy();
 
             if (!parent_visits) {
                 best_child = child_node_idx;
@@ -113,9 +111,15 @@ bool Searcher::expand(std::size_t node_idx) {
     if (nodes_ + moves.size() >= tree_.size())
         return false;
 
+    PolicyNetwork::Policy policy;
+    if (network_)
+        policy = network_->evaluate(board_, moves);
+    else
+        policy.fill(1.0f / moves.size());
+
     bool set_first = false;
     for (auto &move : moves) {
-        const auto child_node_idx = push_node(node_idx, move);
+        const auto child_node_idx = push_node(node_idx, move, policy[move.get_pos()]);
         if (!set_first) {
             node.add_first_child(child_node_idx);
             set_first = true;
@@ -193,7 +197,7 @@ float Searcher::play() {
     const auto first_move = board_.get_move_count();
 
     while (!board_.is_game_over()) {
-        const auto move = playout_move(rng(sed));
+        const auto move = playout_move(rng_());
         playout_played_by_[move.get_pos()] = board_.get_turn();
         board_.make_move(move);
     }
@@ -249,7 +253,7 @@ void Searcher::backprop(std::size_t node_idx, Player turn, float score) {
     }
 }
 
-std::pair<Move, float> Searcher::search(Board<BOARD_SIZE> &board, SearchLimits &limits) {
+std::pair<Move, float> Searcher::search(Board<BOARD_SIZE> &board, SearchLimits &limits, bool verbose) {
     limits.set_start_time();
     nodes_ = 0;
     std::memset(counter_move_, counter_move::NO_MOVE, sizeof(counter_move_));
@@ -257,13 +261,14 @@ std::pair<Move, float> Searcher::search(Board<BOARD_SIZE> &board, SearchLimits &
     tree_.resize(limits.get_max_nodes());
 
     // root node
-    push_node(inf, Move(0));
+    push_node(inf, Move(0), 1.0f);
 
     int iterations = 0;
     constexpr int max_iterations = 1'000'000;
 
     while (iterations < max_iterations && !limits.check_time_elapsed()) {
-        iteration();
+        if (!iteration())
+            break;
         iterations++;
     }
 
@@ -280,9 +285,10 @@ std::pair<Move, float> Searcher::search(Board<BOARD_SIZE> &board, SearchLimits &
         }
     }
 
-    std::cerr << std::format(
-        "Searched {} nodes and {} iterations for {} seconds\n", nodes_, iterations, limits.get_time_elapsed() / 1000.0
-    );
+    if (verbose)
+        std::cerr << std::format(
+            "Searched {} nodes and {} iterations for {} seconds\n", nodes_, iterations, limits.get_time_elapsed() / 1000.0
+        );
     
     return std::make_pair(tree_[best_child].get_move(), 1.0 * tree_[best_child].get_wins() / tree_[best_child].get_visits());
 }
