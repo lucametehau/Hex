@@ -53,15 +53,18 @@ private:
 
     std::size_t push_node(std::size_t parent_index, Move move);
 
-    std::vector<Move> get_relevant_moves();
+    std::vector<Move> get_relevant_moves(bool root);
 
 private:
+    using Carrier = VirtualConnections<BOARD_SIZE>::Carrier;
     Board<BOARD_SIZE> board_, root_board_;
     std::vector<Node<Move>> tree_;
     std::size_t nodes_;
     AdjacentValues adj_values;
-    VirtualConnections<BOARD_SIZE>::Carrier must_play_, bridge_cuts_;
     std::array<std::array<Move, BOARD_SIZE * BOARD_SIZE>, 2> counter_move_;
+
+    Move winning_move_;
+    Carrier must_play_, bridge_cuts_;
 
     std::array<Player, BOARD_SIZE * BOARD_SIZE> playout_played_by_;
 };
