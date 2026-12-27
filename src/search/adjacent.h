@@ -6,8 +6,7 @@
 const int INF = 10'000'000;
 
 class AdjacentValues {
-    public:
-
+public:
     AdjacentValues();
 
     int get_value(int adjacent) {
@@ -16,8 +15,7 @@ class AdjacentValues {
         return values_[adjacent];
     }
 
-    private:
-
+private:
     std::array<int, 729> values_;
 
     void set_value(int adjacent, int value) {

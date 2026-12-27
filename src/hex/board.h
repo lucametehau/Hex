@@ -14,6 +14,8 @@ enum class Player {
 template<int Size>
 class Board {
 public:
+    using Move = BoardMove<Size>;
+
     Board();
 
     Board(const Board &other) = default;
@@ -108,6 +110,11 @@ private:
     }
 
 private:
+    // Clockwise from the left, matching the bridge offsets in Searcher::playout_move.
+    static constexpr std::array<std::pair<int, int>, 6> directions = {{
+        {0, -1}, {-1, 0}, {-1, 1}, {0, 1}, {1, 0}, {1, -1}
+    }};
+
     struct UndoState {
         Move move;
         int op;
@@ -136,10 +143,6 @@ Board<Size>::Board() : board_(Size * Size, Player::NONE), dsu_(Size * Size + 4) 
 
 template<int Size>
 void Board<Size>::make_move(Move move) {
-    constexpr std::array<std::pair<int, int>, 6> directions = {{
-        {0, -1}, {0, 1}, {-1, 0}, {1, 0}, {-1, 1}, {1, -1}
-    }};
-
     auto pos = move.get_pos();
     auto row = pos / Size, col = pos % Size;
     int operations = 0;
@@ -148,7 +151,7 @@ void Board<Size>::make_move(Move move) {
 
     board_[pos] = turn_;
 
-    // std::cout << move.to_string(Size) << " " << pos << "\n";
+    // std::cout << move.to_string() << " " << pos << "\n";
 
     for (auto &[dx, dy] : directions) {
         int new_row = row + dx, new_col = col + dy;
@@ -194,7 +197,7 @@ void Board<Size>::undo() {
 }
 
 template<int Size>
-std::vector<Move> Board<Size>::get_legal_moves() const {
+auto Board<Size>::get_legal_moves() const -> std::vector<Move> {
     auto raw_positions = empty_positions_.get();
     std::vector<Move> legal_moves;
     legal_moves.reserve(raw_positions.size());
@@ -212,16 +215,12 @@ bool Board<Size>::is_game_over() {
 
 template<int Size>
 int Board<Size>::get_adjacent(Move move) {
-    constexpr std::array<std::pair<int, int>, 6> directions2 = {{
-        {0, -1}, {-1, 0}, {-1, 1}, {0, 1}, {1, 0}, {1, -1}
-    }};
-
     auto pos = move.get_pos();
     auto row = pos / Size, col = pos % Size;
 
     int val = 0;
 
-    for (auto &[dx, dy] : directions2) {
+    for (auto &[dx, dy] : directions) {
         int new_row = row + dx, new_col = col + dy;
         auto new_pos = get_pos(new_row, new_col);
 
