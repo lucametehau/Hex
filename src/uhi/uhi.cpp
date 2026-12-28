@@ -4,7 +4,7 @@
 #include <iostream>
 #include <sstream>
 
-constexpr std::string_view VERSION = "1.8";
+constexpr std::string_view VERSION = "1.9";
 
 UHI::UHI() {
     // create command map

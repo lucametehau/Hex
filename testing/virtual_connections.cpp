@@ -39,6 +39,20 @@ int main() {
     solve(two);
     solve(three);
 
+    // Visiting links in cell order would change the winning move to A4.
+    Board<4> four;
+    four.make_move(Board<4>::Move("b2"));
+    four.make_move(Board<4>::Move("c3"));
+    assert(VirtualConnections(four, Player::BLACK).win == Board<4>::Move("b3"));
+
+    // The goals connect before the D2-E3 bridge is processed.
+    Board<5> five;
+    for (auto cell : {"b1", "a1", "b2", "a2", "a4", "b5", "a5", "c5", "d2", "d5", "e3", "e1"})
+        five.make_move(Board<5>::Move(cell));
+    const VirtualConnections black(five, Player::BLACK);
+    assert(black.win == Board<5>::Move("a3"));
+    assert(black.bridges[Board<5>::Move("d3").get_pos()] && black.bridges[Board<5>::Move("e2").get_pos()]);
+
     Board<11> board;
     using Move = Board<11>::Move;
     auto play = [&](const char *moves) {
