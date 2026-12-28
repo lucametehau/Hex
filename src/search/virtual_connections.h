@@ -1,23 +1,26 @@
 #pragma once
 #include "../hex/board.h"
-#include <algorithm>
 #include <array>
 #include <bitset>
 #include <queue>
 #include <tuple>
-#include <unordered_map>
+#include <utility>
 #include <vector>
 
 template<int Size>
 class VirtualConnections {
     static constexpr int CELLS = Size * Size;
     static constexpr int GROUPS = CELLS + 4;
+    static constexpr int CONNECTED = -1;
 
 public:
     using Move = Board<Size>::Move;
     using Carrier = std::bitset<GROUPS>; // empty cells needed for a connection
 
-    VirtualConnections(const Board<Size> &board, Player player) {
+    VirtualConnections(const Board<Size> &board, Player player) : connections_(GROUPS) {
+        constexpr int initial_links = 32;
+        semi_.reserve((CELLS - board.get_move_count()) * initial_links);
+
         const auto [start, end] = board.get_goal_groups(player);
         edges_[start] = edges_[end] = true;
 
@@ -25,6 +28,7 @@ public:
             if (!board.is_empty(pos))
                 continue;
 
+            links_[pos].reserve(initial_links);
             empty_[pos] = true;
             int row = pos / Size, col = pos % Size;
             int axis = player == Player::WHITE ? row : col;
@@ -57,23 +61,27 @@ public:
 private:
     Carrier empty_, edges_;
     std::size_t best_size_ = CELLS + 1;
-    std::array<Carrier, GROUPS> connected_;
+
+    // Each pair is unseen (0), has a one-based index into semi_, or is CONNECTED.
+    std::vector<std::array<int, GROUPS>> connections_;
+    std::vector<Carrier> semi_;
     std::array<std::vector<std::pair<int, Carrier>>, GROUPS> links_;
-    std::unordered_map<int, Carrier> semi_;
     std::queue<std::tuple<int, int, Carrier>> pending_;
 
     void connect(int a, int b, const Carrier &path = {}) {
-        if (connected_[a][b])
+        if (connections_[a][b] == CONNECTED)
             return;
-        connected_[a][b] = connected_[b][a] = true;
+        connections_[a][b] = connections_[b][a] = CONNECTED;
         pending_.emplace(a, b, path);
     }
 
     // join a -> mid with each previously found mid -> b
     void extend(int mid, int a, const Carrier &left) {
+        auto &row = connections_[a];
         for (const auto &[b, right] : links_[mid]) {
             // AND requires disjoint paths
-            if (connected_[a][b] || left[b] || right[a] || (left & right).any())
+            int index = row[b];
+            if (index == CONNECTED || left[b] || right[a] || (left & right).any())
                 continue;
 
             auto path = left | right;
@@ -93,12 +101,16 @@ private:
             }
 
             // OR works because the opponent can only block one path
-            int key = std::min(a, b) * GROUPS + std::max(a, b);
-            auto [it, added] = semi_.try_emplace(key, path);
-            if (added || (it->second & path).any())
+            if (!index) {
+                semi_.push_back(path);
+                row[b] = connections_[b][a] = static_cast<int>(semi_.size());
                 continue;
+            }
 
-            path |= it->second;
+            const auto &semi = semi_[index - 1];
+            if ((semi & path).any())
+                continue;
+            path |= semi;
             if (!empty_[a] && !empty_[b] && !edges_[a] && !edges_[b] && path.count() == 2)
                 bridges |= path;
             connect(a, b, path);
