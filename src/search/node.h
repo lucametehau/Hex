@@ -14,6 +14,10 @@ public:
         return parent_index_;
     }
 
+    void set_parent(std::size_t parent_index) {
+        parent_index_ = parent_index;
+    }
+
     bool is_expanded() const {
         return num_children_;
     }

@@ -259,7 +259,7 @@ Searcher::Analysis Searcher::get_analysis() const {
         return {2, 0, {child}};
     }
 
-    if (tree_.empty())
+    if (!nodes_)
         return {};
 
     const auto &root = tree_.front();
@@ -272,13 +272,61 @@ Searcher::Analysis Searcher::get_analysis() const {
     return analysis;
 }
 
+bool Searcher::reuse_tree(const Board<BOARD_SIZE> &board) {
+    const auto ply = root_board_.get_move_count();
+    if (!nodes_ || ply > board.get_move_count())
+        return false;
+
+    for (std::size_t i = 0; i < ply; i++)
+        if (board.get_move(i) != root_board_.get_move(i))
+            return false;
+
+    std::size_t root = 0;
+    for (auto i = ply; i < board.get_move_count(); i++) {
+        const auto &node = tree_[root];
+        std::size_t j = 0;
+        while (j < node.size() && tree_[node.at(j)].get_move() != board.get_move(i))
+            j++;
+        if (j == node.size())
+            return false;
+        root = node.at(j);
+    }
+
+    if (!root)
+        return true;
+    if (!tree_[root].get_visits())
+        return false;
+
+    // Copy siblings together so each parent's children stay consecutive.
+    subtree_.clear();
+    subtree_.push_back(tree_[root]);
+    subtree_.front().set_parent(inf);
+    for (std::size_t i = 0; i < subtree_.size(); i++) {
+        const auto node = subtree_[i];
+        if (!node.is_expanded())
+            continue;
+
+        subtree_[i].add_first_child(subtree_.size());
+        for (std::size_t j = 0; j < node.size(); j++) {
+            subtree_.push_back(tree_[node.at(j)]);
+            subtree_.back().set_parent(i);
+        }
+    }
+
+    nodes_ = subtree_.size();
+    std::copy(subtree_.begin(), subtree_.end(), tree_.begin());
+    return true;
+}
+
 std::pair<Move, float> Searcher::search(const Board<BOARD_SIZE> &board, SearchLimits &limits) {
     limits.set_start_time();
 
     const auto turn = board.get_turn();
     winning_move_ = VirtualConnections(board, turn).win;
-    if (winning_move_.is_valid())
+    if (winning_move_.is_valid()) {
+        nodes_ = 0;
         return {winning_move_, 1.0f};
+    }
 
     const auto opponent = turn == Player::WHITE ? Player::BLACK : Player::WHITE;
     const VirtualConnections threats(board, opponent);
@@ -286,14 +334,17 @@ std::pair<Move, float> Searcher::search(const Board<BOARD_SIZE> &board, SearchLi
     must_play_ = defend ? threats.must_play : Carrier{};
     bridge_cuts_ = defend ? Carrier{} : threats.bridges;
 
-    nodes_ = 0;
+    // Only the root applies the must-play filter, so expand forced defenses afresh.
+    if (must_play_.any() || tree_.size() != limits.get_max_nodes() || !reuse_tree(board)) {
+        nodes_ = 0;
+        tree_.resize(limits.get_max_nodes());
+        push_node(inf, Move(0));
+    }
+
     counter_move_ = {};
     board_ = root_board_ = board;
-    tree_.resize(limits.get_max_nodes());
 
-    // root node
-    push_node(inf, Move(0));
-
+    const auto reused_visits = tree_[0].get_visits();
     int iterations = 0;
     constexpr int max_iterations = 1'000'000;
 
@@ -317,7 +368,8 @@ std::pair<Move, float> Searcher::search(const Board<BOARD_SIZE> &board, SearchLi
     }
 
     std::cerr << std::format(
-        "Searched {} nodes and {} iterations for {} seconds\n", nodes_, iterations, limits.get_time_elapsed() / 1000.0
+        "Searched {} nodes and {} iterations for {} seconds ({} reused visits)\n",
+        nodes_, iterations, limits.get_time_elapsed() / 1000.0, reused_visits
     );
     
     return std::make_pair(tree_[best_child].get_move(), 1.0 * tree_[best_child].get_wins() / tree_[best_child].get_visits());

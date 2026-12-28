@@ -4,7 +4,7 @@
 #include <iostream>
 #include <sstream>
 
-constexpr std::string_view VERSION = "1.9";
+constexpr std::string_view VERSION = "1.10";
 
 UHI::UHI() {
     // create command map
@@ -15,6 +15,7 @@ UHI::UHI() {
     };
     commands_["clear_board"] = [&](std::istringstream&) {
         board_ = Board<BOARD_SIZE>();
+        searcher_.clear();
     };
     commands_["showboard"] = [&](std::istringstream&) {
         std::cout << "\n" << board_;

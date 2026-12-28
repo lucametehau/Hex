@@ -25,6 +25,11 @@ class Searcher {
 public:
     Searcher() = default;
 
+    void clear() {
+        nodes_ = 0;
+        winning_move_ = {};
+    }
+
     std::pair<Move, float> search(const Board<BOARD_SIZE> &board, SearchLimits &limits);
 
     struct Analysis {
@@ -51,6 +56,8 @@ private:
 
     void iteration();
 
+    bool reuse_tree(const Board<BOARD_SIZE> &board);
+
     std::size_t push_node(std::size_t parent_index, Move move);
 
     std::vector<Move> get_relevant_moves(bool root);
@@ -58,8 +65,8 @@ private:
 private:
     using Carrier = VirtualConnections<BOARD_SIZE>::Carrier;
     Board<BOARD_SIZE> board_, root_board_;
-    std::vector<Node<Move>> tree_;
-    std::size_t nodes_;
+    std::vector<Node<Move>> tree_, subtree_;
+    std::size_t nodes_ = 0;
     AdjacentValues adj_values;
     std::array<std::array<Move, BOARD_SIZE * BOARD_SIZE>, 2> counter_move_;
 
