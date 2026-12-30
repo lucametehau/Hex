@@ -66,7 +66,16 @@ public:
         return true;
     }
 
+#if defined(__linux__) && defined(__x86_64__) && !defined(__AVX2__) && __has_attribute(target_clones)
+    [[gnu::target_clones("avx2", "default")]]
+#endif
     Policy evaluate(const Board<Size> &board, const std::vector<Move> &moves) const {
+        Policy policy{};
+        if (moves.size() == 1) {
+            policy[moves.front().get_pos()] = 1.0f;
+            return policy;
+        }
+
         const auto turn = board.get_turn();
         // Transpose Black's left-to-right connection to White's top-to-bottom axis.
         const auto map_square = [turn](int sq) {
@@ -74,20 +83,20 @@ public:
         };
 
         auto acc = feature_bias_;
-        const auto add = [&](const Hidden &weights, float sign) {
+        const auto add = [&](const Hidden &weights, bool friendly) {
             for (int i = 0; i < HIDDEN_SIZE; ++i)
-                acc[i] += sign * weights[i];
+                acc[i] += friendly ? weights[i] : -weights[i];
         };
 
         const auto count = board.get_move_count();
         for (std::size_t ply = 0; ply < count; ++ply) {
             const int sq = map_square(board.get_move(ply).get_pos());
-            add(feature_weights_[sq], (count - ply) % 2 ? -1.0f : 1.0f);
+            add(feature_weights_[sq], (count - ply) % 2 == 0);
         }
 
         if (const auto last = board.get_last_move()) {
             const int center = map_square(last->get_pos());
-            add(last_weights_[center], 1.0f);
+            add(last_weights_[center], true);
 
             // Scan the 3, 4, 5, 4, 3 cells in the same orientation as the board input.
             int slot = 0;
@@ -100,21 +109,36 @@ public:
 
                     const auto cell = turn == Player::BLACK ? board.get_cell(col, row) : board.get_cell(row, col);
                     if (cell != Player::NONE)
-                        add(patch_weights_[slot], cell == turn ? 1.0f : -1.0f);
+                        add(patch_weights_[slot], cell == turn);
                 }
             }
         }
 
-        auto logits = output_bias_;
+        // Keep active ReLU units in order, without branching on each one.
+        std::array<int, HIDDEN_SIZE> active;
+        int active_count = 0;
         for (int i = 0; i < HIDDEN_SIZE; ++i) {
-            if (acc[i] <= 0)
-                continue;
-            for (int sq = 0; sq < CELLS; ++sq)
-                logits[sq] += acc[i] * output_weights_[i][sq];
+            active[active_count] = i;
+            active_count += acc[i] > 0;
         }
 
+        // Accumulate four rows per pass over the logits, then handle the tail.
+        auto logits = output_bias_;
+        const auto accumulate = [&](int first, int rows) {
+            for (int sq = 0; sq < CELLS; ++sq) {
+                for (int j = first; j < first + rows; ++j) {
+                    const int i = active[j];
+                    logits[sq] += acc[i] * output_weights_[i][sq];
+                }
+            }
+        };
+        int j = 0;
+        for (; j + 4 <= active_count; j += 4)
+            accumulate(j, 4);
+        for (; j < active_count; ++j)
+            accumulate(j, 1);
+
         // Softmax over the moves retained by the existing search.
-        Policy policy{};
         float maximum = -std::numeric_limits<float>::infinity();
         for (Move move : moves) {
             const int sq = move.get_pos();
