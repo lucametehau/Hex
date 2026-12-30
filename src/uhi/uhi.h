@@ -7,7 +7,7 @@
 
 class UHI {
 public:
-    UHI();
+    explicit UHI(const PolicyNetwork<BOARD_SIZE> *network = nullptr);
 
     void uhi_loop();
 

@@ -4,6 +4,7 @@
 #include "limits.h"
 #include "virtual_connections.h"
 #include "../hex/board.h"
+#include "../network/policy.h"
 #include <array>
 #include <limits>
 
@@ -23,7 +24,7 @@ constexpr float BRIDGE_CUT_DECAY = 10000.0f;
 
 class Searcher {
 public:
-    Searcher() = default;
+    explicit Searcher(const PolicyNetwork<BOARD_SIZE> *network = nullptr) : network_(network) {}
 
     std::pair<Move, float> search(const Board<BOARD_SIZE> &board, SearchLimits &limits);
 
@@ -49,9 +50,9 @@ private:
 
     void backprop(std::size_t node_idx, Player turn, float score);
 
-    void iteration();
+    bool iteration();
 
-    std::size_t push_node(std::size_t parent_index, Move move);
+    std::size_t push_node(std::size_t parent_index, Move move, float policy = 0.0f);
 
     std::vector<Move> get_relevant_moves(bool root);
 
@@ -61,6 +62,7 @@ private:
     std::vector<Node<Move>> tree_;
     std::size_t nodes_;
     AdjacentValues adj_values;
+    const PolicyNetwork<BOARD_SIZE> *network_;
     std::array<std::array<Move, BOARD_SIZE * BOARD_SIZE>, 2> counter_move_;
 
     Move winning_move_;

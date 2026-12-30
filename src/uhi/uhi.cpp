@@ -4,9 +4,9 @@
 #include <iostream>
 #include <sstream>
 
-constexpr std::string_view VERSION = "1.9";
+constexpr std::string_view VERSION = "1.10";
 
-UHI::UHI() {
+UHI::UHI(const PolicyNetwork<BOARD_SIZE> *network) : searcher_(network) {
     // create command map
     commands_["boardsize"] = [&](std::istringstream &iss){
         int n;
