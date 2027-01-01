@@ -12,26 +12,27 @@ std::uniform_int_distribution<> rng;
 const auto seed = std::chrono::high_resolution_clock::now().time_since_epoch().count() ^ (uintptr_t)&rng;
 std::mt19937 sed(seed);
 
-std::size_t Searcher::push_node(std::size_t parent_index, Move move) {
+std::size_t Searcher::push_node(std::size_t parent_index, Move move, float policy) {
     auto idx = nodes_++;
-    tree_[idx] = Node(parent_index, move);
+    tree_[idx] = Node(parent_index, move, policy);
     return idx;
 }
 
-void Searcher::iteration() {
+bool Searcher::iteration() {
     board_ = root_board_;
     std::fill(playout_played_by_.begin(), playout_played_by_.end(), Player::NONE);
 
     const auto node_idx = select();
 
     if (!board_.is_game_over() && tree_[node_idx].get_visits() && !expand(node_idx))
-        return;
+        return false;
 
     const auto node_turn = board_.get_turn();
 
     auto score = play();
 
     backprop(node_idx, node_turn, score);
+    return true;
 }
 
 float Searcher::get_score(
@@ -51,8 +52,9 @@ float Searcher::get_score(
     }
 
     const float exploration = EXPLORATION_CONSTANT * policy * std::sqrt(static_cast<float>(parent_visits)) / (visits + 1);
+    const float bonus = network_ ? POLICY_BONUS * std::sqrt(policy) / (1.0f + visits / POLICY_DECAY) : 0.0f;
 
-    return exploit + exploration;
+    return exploit + exploration + bonus;
 }
 
 std::size_t Searcher::select() {
@@ -78,7 +80,7 @@ std::size_t Searcher::select() {
             const auto wins = child_node.get_wins();
             const auto visits_amaf = child_node.get_visits_amaf();
             const auto wins_amaf = child_node.get_wins_amaf();
-            const auto policy = 1.0f / node.size();
+            const auto policy = child_node.get_policy();
 
             if (!parent_visits) {
                 best_child = child_node_idx;
@@ -116,9 +118,15 @@ bool Searcher::expand(std::size_t node_idx) {
     if (nodes_ + moves.size() >= tree_.size())
         return false;
 
+    PolicyNetwork<BOARD_SIZE>::Policy policy;
+    if (network_)
+        policy = network_->evaluate(board_, moves);
+    else
+        policy.fill(1.0f / moves.size());
+
     bool set_first = false;
     for (auto &move : moves) {
-        const auto child_node_idx = push_node(node_idx, move);
+        const auto child_node_idx = push_node(node_idx, move, policy[move.get_pos()]);
         if (!set_first) {
             node.add_first_child(child_node_idx);
             set_first = true;
@@ -299,7 +307,8 @@ std::pair<Move, float> Searcher::search(const Board<BOARD_SIZE> &board, SearchLi
 
     // Visit the root, expand it, then visit a child even on a very short clock.
     while (iterations < max_iterations && (iterations < 3 || !limits.check_time_elapsed())) {
-        iteration();
+        if (!iteration())
+            break;
         iterations++;
     }
 

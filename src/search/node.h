@@ -5,7 +5,8 @@ template<typename Move>
 class Node {
 public:
     Node() = default;
-    Node(std::size_t parent_index, Move move) : parent_index_(parent_index), move_(move), num_children_(0) {
+    Node(std::size_t parent_index, Move move, float policy = 0.0f)
+        : parent_index_(parent_index), move_(move), policy_(policy), num_children_(0) {
         visits_ = wins_ = 0;
         visits_amaf_ = wins_amaf_ = 0;
     }
@@ -20,6 +21,10 @@ public:
 
     Move get_move() const {
         return move_;
+    }
+
+    float get_policy() const {
+        return policy_;
     }
 
     void add_first_child(const std::size_t idx) {
@@ -72,6 +77,7 @@ private:
 
     std::size_t parent_index_;
     Move move_;
+    float policy_;
 
     // we assume that the children are consecutive indices
     std::size_t first_children_index_;
