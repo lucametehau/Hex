@@ -19,6 +19,8 @@ using Move = Board<BOARD_SIZE>::Move;
 
 constexpr float FPU_CONSTANT = 1.0f;
 constexpr float EXPLORATION_CONSTANT = 0.05f;
+constexpr float POLICY_BONUS = 0.12f;
+constexpr float POLICY_DECAY = 7500.0f;
 constexpr float BRIDGE_CUT_BONUS = 0.05f;
 constexpr float BRIDGE_CUT_DECAY = 10000.0f;
 

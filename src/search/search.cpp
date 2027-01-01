@@ -52,8 +52,9 @@ float Searcher::get_score(
     }
 
     const float exploration = EXPLORATION_CONSTANT * policy * std::sqrt(static_cast<float>(parent_visits)) / (visits + 1);
+    const float bonus = network_ ? POLICY_BONUS * std::sqrt(policy) / (1.0f + visits / POLICY_DECAY) : 0.0f;
 
-    return exploit + exploration;
+    return exploit + exploration + bonus;
 }
 
 std::size_t Searcher::select() {
